@@ -317,7 +317,7 @@ const adapter = {
   },
 }
 
-Bot.adapter.push(adapter)
+if (process.env.JIULI_DISABLE_MOCK !== '1') Bot.adapter.push(adapter)
 
 /** 作为插件导出，便于被内核识别（非插件类，会被忽略） */
 export { adapter, SENT, RECALL }
