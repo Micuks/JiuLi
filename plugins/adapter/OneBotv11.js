@@ -14,7 +14,50 @@ Bot.adapter.push(
       return Bot.String(msg).replace(/base64:\/\/.*?(,|]|")/g, "base64://...$1")
     }
 
+    isSilentGroup(groupId) {
+      if (!groupId) return false
+      const other = cfg.getOther()
+      const numId = Number(groupId)
+      const strId = String(groupId)
+      const hasGroup = list => Array.isArray(list) && (list.includes(numId) || list.includes(strId))
+      if (hasGroup(other.silentGroup)) return true
+      if (other.blackGroupSilent !== false && hasGroup(other.blackGroup)) return true
+      return false
+    }
+
+    static SILENT_GROUP_WRITE_ACTIONS = new Set([
+      "send_group_msg",
+      "send_msg",
+      "send_group_forward_msg",
+      "upload_group_file",
+      "send_group_notice",
+      "_send_group_notice",
+      "group_poke",
+      "send_group_poke",
+      "set_group_ban",
+      "set_group_whole_ban",
+      "set_group_kick",
+      "set_group_leave",
+      "set_group_card",
+      "set_group_name",
+      "set_group_admin",
+      "set_group_special_title",
+      "set_group_portrait",
+      "set_essence_msg",
+      "delete_essence_msg",
+      "set_msg_emoji_like",
+      "send_group_sign",
+    ])
+
     sendApi(data, ws, action, params = {}) {
+      if (
+        this.constructor.SILENT_GROUP_WRITE_ACTIONS.has(action) &&
+        params?.group_id != null &&
+        this.isSilentGroup(params.group_id)
+      ) {
+        Bot.makeLog("debug", ["静默群拦截 OneBot 写操作", action, params.group_id], data.self_id)
+        return Promise.resolve({ status: "ok", retcode: 0, data: {}, message_id: "" })
+      }
       const echo = ulid()
       const request = { action, params, echo }
       ws.sendMsg(request)
@@ -139,6 +182,10 @@ Bot.adapter.push(
     }
 
     sendGroupMsg(data, msg) {
+      if (this.isSilentGroup(data?.group_id)) {
+        Bot.makeLog("debug", ["静默群拦截群消息", data.group_id], data.self_id)
+        return Promise.resolve({ message_id: "" })
+      }
       return this.sendMsg(
         msg,
         message => {
@@ -179,6 +226,10 @@ Bot.adapter.push(
     }
 
     async recallMsg(data, message_id) {
+      if (data?.group_id && this.isSilentGroup(data.group_id)) {
+        Bot.makeLog("debug", ["静默群拦截撤回", data.group_id, message_id], data.self_id)
+        return []
+      }
       Bot.makeLog("info", `撤回消息：${message_id}`, data.self_id)
       if (!Array.isArray(message_id)) message_id = [message_id]
       const msgs = []
